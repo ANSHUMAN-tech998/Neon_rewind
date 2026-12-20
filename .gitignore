@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Secrets / local env
+.env
+.env.*
+*.pem
+*.key
+
+# Binaries / executables
+cloudflared.exe
+*.exe
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# opencode session / cache folders
+.opencode/
+.opencode*/
+opencode-sessions/
+.cache/

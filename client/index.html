@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Neon Rewind</title>
+  <style>
+    :root {
+      --cyan: #00e5ff;
+      --magenta: #ff2bd6;
+      --bg: #04050b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body { height: 100%; }
+
+    body {
+      background: radial-gradient(circle at 50% 42%, #0a1024 0%, #04050b 72%);
+      color: #dff6ff;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      border-radius: 10px;
+      box-shadow: 0 0 40px rgba(0, 229, 255, 0.14), 0 0 90px rgba(255, 43, 214, 0.08);
+      touch-action: none;
+    }
+
+    /* ---- HUD ---- */
+    #hud {
+      position: absolute;
+      top: 10px;
+      left: 0;
+      right: 0;
+      z-index: 5;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 0 18px;
+      pointer-events: none;
+    }
+
+    .hud-side { min-width: 150px; }
+    .hud-side.right { text-align: right; }
+
+    .hud-name {
+      font-size: 12px;
+      letter-spacing: 2px;
+      opacity: 0.85;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .hud-side.right .hud-name { justify-content: flex-end; }
+
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .dot.p1 { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+    .dot.p2 { background: var(--magenta); box-shadow: 0 0 8px var(--magenta); }
+
+    .you {
+      font-size: 9px;
+      letter-spacing: 1px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      border: 1px solid rgba(220, 250, 255, 0.4);
+      color: #eaffff;
+      opacity: 0.9;
+      visibility: hidden;
+    }
+
+    .hud-score { font-size: 34px; font-weight: 800; line-height: 1.05; }
+    .left .hud-score { color: var(--cyan); text-shadow: 0 0 14px rgba(0, 229, 255, 0.8); }
+    .right .hud-score { color: var(--magenta); text-shadow: 0 0 14px rgba(255, 43, 214, 0.8); }
+
+    .hud-row { font-size: 11px; letter-spacing: 1px; margin-top: 2px; min-height: 14px; }
+    .rw.available { color: #9cffcb; text-shadow: 0 0 8px rgba(57, 255, 136, 0.6); }
+    .rw.used { color: #56617c; }
+    .pu { color: #ffe28a; text-shadow: 0 0 8px rgba(255, 226, 138, 0.4); }
+
+    .hud-center { text-align: center; }
+    .hud-room { font-size: 10px; letter-spacing: 3px; color: #7fb7d0; }
+    .hud-room b {
+      display: block;
+      color: #e8fbff;
+      font-size: 16px;
+      letter-spacing: 5px;
+      text-shadow: 0 0 12px rgba(0, 229, 255, 0.5);
+    }
+
+    #controlsHint {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: #4f6d82;
+      z-index: 5;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* ---- Overlays ---- */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      text-align: center;
+      padding: 24px;
+      background: radial-gradient(circle at 50% 45%, rgba(10, 16, 36, 0.93), rgba(4, 5, 11, 0.98));
+    }
+
+    .hidden { display: none !important; }
+
+    .logo {
+      font-size: clamp(38px, 9vw, 84px);
+      font-weight: 800;
+      letter-spacing: 6px;
+      color: var(--cyan);
+      text-shadow: 0 0 24px rgba(0, 229, 255, 0.7), 0 0 64px rgba(0, 229, 255, 0.35);
+    }
+    .logo span {
+      color: var(--magenta);
+      text-shadow: 0 0 24px rgba(255, 43, 214, 0.7), 0 0 64px rgba(255, 43, 214, 0.35);
+    }
+
+    .tagline { color: #7fa7bd; letter-spacing: 2px; font-size: 13px; }
+
+    .join-row { display: flex; gap: 10px; margin-top: 8px; }
+
+    #roomInput {
+      width: 156px;
+      padding: 12px 14px;
+      text-align: center;
+      letter-spacing: 10px;
+      text-indent: 10px;
+      font-size: 22px;
+      font-weight: 700;
+      text-transform: uppercase;
+      background: rgba(10, 20, 40, 0.85);
+      color: #e8fbff;
+      border: 1px solid rgba(0, 229, 255, 0.45);
+      border-radius: 8px;
+      outline: none;
+      box-shadow: inset 0 0 20px rgba(0, 229, 255, 0.08);
+    }
+    #roomInput:focus { border-color: var(--cyan); box-shadow: 0 0 18px rgba(0, 229, 255, 0.35); }
+    #roomInput::placeholder { letter-spacing: 6px; text-indent: 6px; color: #47657a; }
+
+    button {
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: 700;
+      letter-spacing: 2px;
+      padding: 12px 22px;
+      border-radius: 8px;
+      border: 1px solid rgba(0, 229, 255, 0.6);
+      background: linear-gradient(180deg, rgba(0, 229, 255, 0.22), rgba(0, 229, 255, 0.06));
+      color: #dffcff;
+      text-shadow: 0 0 10px rgba(0, 229, 255, 0.8);
+      box-shadow: 0 0 18px rgba(0, 229, 255, 0.25), inset 0 0 14px rgba(0, 229, 255, 0.12);
+      transition: transform 0.1s ease, box-shadow 0.2s ease;
+    }
+    button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 0 26px rgba(0, 229, 255, 0.45); }
+    button:disabled { opacity: 0.4; cursor: default; }
+
+    #readyBtn {
+      border-color: rgba(255, 43, 214, 0.6);
+      background: linear-gradient(180deg, rgba(255, 43, 214, 0.22), rgba(255, 43, 214, 0.06));
+      text-shadow: 0 0 10px rgba(255, 43, 214, 0.8);
+      box-shadow: 0 0 18px rgba(255, 43, 214, 0.25), inset 0 0 14px rgba(255, 43, 214, 0.12);
+    }
+
+    .msg { min-height: 18px; color: #ffd166; font-size: 13px; letter-spacing: 1px; }
+    .hint { color: #5f7d92; font-size: 11px; letter-spacing: 1px; }
+
+    .code {
+      color: var(--cyan);
+      font-weight: 800;
+      letter-spacing: 7px;
+      font-size: 30px;
+      text-shadow: 0 0 16px rgba(0, 229, 255, 0.7);
+    }
+
+    #waiting h2, #result h2 { font-size: clamp(24px, 4vw, 44px); letter-spacing: 4px; }
+    #resultTitle.win { color: var(--cyan); text-shadow: 0 0 24px rgba(0, 229, 255, 0.8); }
+    #resultTitle.lose { color: var(--magenta); text-shadow: 0 0 24px rgba(255, 43, 214, 0.8); }
+    #resultTitle.draw { color: #ffd166; text-shadow: 0 0 24px rgba(255, 209, 102, 0.7); }
+
+    .final-score { font-size: 30px; font-weight: 800; letter-spacing: 3px; }
+    .final-score .p1 { color: var(--cyan); text-shadow: 0 0 14px rgba(0, 229, 255, 0.7); }
+    .final-score .p2 { color: var(--magenta); text-shadow: 0 0 14px rgba(255, 43, 214, 0.7); }
+    .final-score .dash { color: #5f7d92; margin: 0 14px; }
+
+    #rewindBtn {
+      position: absolute;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      z-index: 6;
+      width: min(240px, 56vw);
+      height: 62px;
+      padding: 0;
+      border-radius: 18px;
+      font-size: 18px;
+      letter-spacing: 3px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.72;
+      touch-action: none;
+    }
+    #rewindBtn:hover:not(:disabled) { transform: translateX(-50%) translateY(-1px); }
+    #rewindBtn:active:not(:disabled) { transform: translateX(-50%) scale(0.96); opacity: 0.9; }
+    body.touch #rewindBtn { display: flex; }
+
+    /* ---- Emotes ---- */
+    #emoteBar {
+      position: absolute;
+      right: 16px;
+      bottom: 16px;
+      z-index: 6;
+      display: flex;
+      gap: 6px;
+    }
+    .emote-btn {
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border-radius: 50%;
+      font-size: 18px;
+      line-height: 1;
+      letter-spacing: 0;
+      background: rgba(10, 20, 40, 0.6);
+      border-color: rgba(0, 229, 255, 0.35);
+      box-shadow: none;
+      text-shadow: none;
+      opacity: 0.8;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .emote-btn:hover:not(:disabled) { transform: none; box-shadow: 0 0 14px rgba(0, 229, 255, 0.3); }
+    .emote-btn:active { transform: scale(0.9); }
+    body.touch #emoteBar { bottom: 92px; right: 12px; }
+    body.touch #muteBtn { left: 12px; bottom: 96px; }
+    body.touch #controlsHint { display: none; }
+
+    /* ---- Sound toggle ---- */
+    #muteBtn {
+      position: absolute;
+      left: 16px;
+      bottom: 16px;
+      z-index: 12;
+      padding: 7px 13px;
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      border-radius: 20px;
+      opacity: 0.85;
+    }
+    #muteBtn.muted {
+      color: #7b8aa3;
+      border-color: rgba(123, 138, 163, 0.45);
+      background: rgba(10, 16, 30, 0.7);
+      text-shadow: none;
+      box-shadow: none;
+    }
+
+    /* ---- Lobby instructions ---- */
+    .instructions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 18px;
+      width: min(640px, 92vw);
+      margin-top: 4px;
+      padding: 14px 18px;
+      text-align: left;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #a9c6d8;
+      background: rgba(8, 14, 30, 0.72);
+      border: 1px solid rgba(0, 229, 255, 0.2);
+      border-radius: 10px;
+      box-shadow: inset 0 0 24px rgba(0, 229, 255, 0.05);
+    }
+    .ins-item { display: flex; align-items: baseline; gap: 8px; }
+    .ins-item.wide { grid-column: 1 / -1; color: #7fa7bd; }
+    .ins-keys { flex: 0 0 auto; white-space: nowrap; color: #dff6ff; }
+    .instructions kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      margin: 0 1px;
+      text-align: center;
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 700;
+      color: #e8fbff;
+      background: rgba(0, 229, 255, 0.1);
+      border: 1px solid rgba(0, 229, 255, 0.35);
+      border-radius: 4px;
+      box-shadow: 0 0 8px rgba(0, 229, 255, 0.12);
+    }
+    .sw { font-style: normal; font-weight: 700; }
+    .sw.speed { color: #ffd23f; text-shadow: 0 0 8px rgba(255, 210, 63, 0.7); }
+    .sw.phase { color: #39ff88; text-shadow: 0 0 8px rgba(57, 255, 136, 0.7); }
+    .sw.bomb { color: #ff6a3d; text-shadow: 0 0 8px rgba(255, 106, 61, 0.7); }
+    .sw.death { color: #ff5c7a; text-shadow: 0 0 8px rgba(255, 92, 122, 0.7); }
+
+    @media (max-width: 560px) {
+      .instructions { grid-template-columns: 1fr; gap: 6px; padding: 12px 14px; font-size: 11px; }
+    }
+    @media (max-height: 660px) {
+      .overlay { gap: 10px; }
+      .logo { font-size: clamp(30px, 7vw, 56px); }
+      .instructions { gap: 4px 16px; padding: 10px 14px; font-size: 11px; }
+      .hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+      <div class="hud-side left">
+        <div class="hud-name"><span class="dot p1"></span>P1 <span id="you1" class="you">YOU</span></div>
+        <div class="hud-score" id="score1">0</div>
+        <div class="hud-row"><span id="rw1" class="rw">&#10226; &mdash;</span></div>
+        <div class="hud-row pu" id="pu1"></div>
+      </div>
+      <div class="hud-center">
+        <div class="hud-room">ROOM <b id="roomCode">----</b></div>
+      </div>
+      <div class="hud-side right">
+        <div class="hud-name">P2 <span id="you2" class="you">YOU</span><span class="dot p2"></span></div>
+        <div class="hud-score" id="score2">0</div>
+        <div class="hud-row"><span id="rw2" class="rw">&#10226; &mdash;</span></div>
+        <div class="hud-row pu" id="pu2"></div>
+      </div>
+    </div>
+
+    <div id="controlsHint">WASD / ARROWS TURN &nbsp;&middot;&nbsp; Q / SPACE REWIND &nbsp;&middot;&nbsp; 1-4 EMOTE</div>
+    <button id="rewindBtn" aria-label="Rewind">&#10226; REWIND</button>
+    <div id="emoteBar">
+      <button class="emote-btn" data-emote="0" aria-label="Emote: cool">&#128526;</button>
+      <button class="emote-btn" data-emote="1" aria-label="Emote: fire">&#128293;</button>
+      <button class="emote-btn" data-emote="2" aria-label="Emote: laugh">&#128514;</button>
+      <button class="emote-btn" data-emote="3" aria-label="Emote: skull">&#128128;</button>
+    </div>
+    <button id="muteBtn" aria-label="Toggle sound">SOUND: ON</button>
+
+    <div id="lobby" class="overlay">
+      <h1 class="logo">NEON<span>REWIND</span></h1>
+      <p class="tagline">Two players &middot; one grid &middot; rewind time</p>
+      <div class="join-row">
+        <input id="roomInput" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false" />
+        <button id="joinBtn">JOIN ROOM</button>
+      </div>
+      <p id="lobbyMsg" class="msg"></p>
+      <p class="hint">Enter a 4-letter room code. Same code = same room.</p>
+      <div class="instructions">
+        <div class="ins-item">
+          <span class="ins-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd></span>
+          <span>Steer your light-cycle</span>
+        </div>
+        <div class="ins-item">
+          <span class="ins-keys"><kbd>Q</kbd> / <kbd>SPACE</kbd></span>
+          <span>Rewind once per round &mdash; erases ~3s of your trail</span>
+        </div>
+        <div class="ins-item">
+          <span class="ins-keys"><i class="sw speed">&#9889;</i></span>
+          <span>Speed boost &mdash; 2 cells per tick for 3s</span>
+        </div>
+        <div class="ins-item">
+          <span class="ins-keys"><i class="sw phase">&#9678;</i></span>
+          <span>Wall-phase &mdash; drive through trails for 2s</span>
+        </div>
+        <div class="ins-item">
+          <span class="ins-keys"><i class="sw bomb">&#10006;</i></span>
+          <span>Trail-bomb &mdash; clears trails within radius 4</span>
+        </div>
+        <div class="ins-item">
+          <span class="ins-keys"><i class="sw death">&#10022;</i></span>
+          <span>Avoid walls, trails and head-on crashes</span>
+        </div>
+        <div class="ins-item wide">
+          <span class="ins-keys"><kbd>1</kbd>&ndash;<kbd>4</kbd></span>
+          <span>Send an emote &mdash; also on-screen buttons</span>
+        </div>
+        <div class="ins-item wide">Drive over pickups to collect them. First to 3 round wins takes the match. On touch, swipe to steer and tap REWIND.</div>
+      </div>
+    </div>
+
+    <div id="waiting" class="overlay hidden">
+      <h2>WAITING FOR OPPONENT</h2>
+      <p>Room <span id="waitRoom" class="code">----</span></p>
+      <p id="waitMsg" class="msg">Share this code with your friend.</p>
+    </div>
+
+    <div id="result" class="overlay hidden">
+      <h2 id="resultTitle"></h2>
+      <p id="resultSub" class="msg"></p>
+      <div class="final-score" id="resultScore"></div>
+      <button id="readyBtn">READY</button>
+      <p id="readyMsg" class="msg hidden">Waiting for opponent&hellip;</p>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const GRID_W = 60;
+      const GRID_H = 40;
+      const COLORS = ['#00e5ff', '#ff2bd6'];
+      const EMOJIS = ['\u{1F60E}', '\u{1F525}', '\u{1F602}', '\u{1F480}'];
+      const EMOTE_MS = 1500;
+      const SWIPE_PX = 20;
+
+      const $ = (id) => document.getElementById(id);
+      const canvas = $('game');
+      const ctx = canvas.getContext('2d');
+
+      const lobby = $('lobby');
+      const waiting = $('waiting');
+      const result = $('result');
+      const joinBtn = $('joinBtn');
+      const roomInput = $('roomInput');
+      const lobbyMsg = $('lobbyMsg');
+      const readyBtn = $('readyBtn');
+      const readyMsg = $('readyMsg');
+      const rewindBtn = $('rewindBtn');
+      const muteBtn = $('muteBtn');
+
+      let ws = null;
+      let everOpen = false;
+      let joined = false;
+      let last = null;          // last state received from the server
+      let myIndex = -1;
+      let view = { w: 0, h: 0 };
+
+      // Client-side juice (never sent to the server).
+      const PICKUP_COLORS = { speed: '#ffd23f', phase: '#39ff88', bomb: '#ff6a3d' };
+      const MAX_PARTICLES = 420;
+      const particles = [];
+      const glitches = [];
+      const emotes = [];        // { player, id, start, duration }
+      let shake = 0;            // screen-shake amplitude in px
+      let lastFrame = 0;        // previous rAF timestamp for delta time
+      let resultTimer = null;   // delays the result overlay so death FX show
+      let resultVisible = false;
+      let soundOn = true;
+      let audioCtx = null;
+      let noiseBuffer = null;
+
+      // -------------------------------------------------------------------
+      // Networking
+      // -------------------------------------------------------------------
+      function send(obj) {
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+      }
+
+      function connect() {
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        ws = new WebSocket(`${proto}//${location.host}`);
+
+        ws.addEventListener('open', () => {
+          everOpen = true;
+          lobbyMsg.textContent = '';
+          joinBtn.disabled = false;
+        });
+
+        ws.addEventListener('message', (ev) => {
+          let msg;
+          try {
+            msg = JSON.parse(ev.data);
+          } catch {
+            return;
+          }
+          if (msg.type === 'state') applyState(msg);
+          else if (msg.type === 'emote') {
+            if (Number.isInteger(msg.id) && msg.id >= 0 && msg.id < EMOJIS.length &&
+                (msg.player === 0 || msg.player === 1) &&
+                last && last.players && last.players.length === 2) {
+              emotes.push({ player: msg.player, id: msg.id, start: performance.now(), duration: EMOTE_MS });
+            }
+          } else if (msg.type === 'round_over') {
+            if (last) {
+              last.winner = msg.winner;
+              last.scores = msg.scores;
+              if (last.phase === 'round_over' || last.phase === 'match_over') renderResult(last);
+            }
+          } else if (msg.type === 'error') {
+            joined = false;
+            joinBtn.disabled = false;
+            lobbyMsg.textContent = msg.msg || 'Something went wrong.';
+          }
+        });
+
+        ws.addEventListener('close', () => {
+          ws = null;
+          joined = false;
+          joinBtn.disabled = false;
+          hide(waiting);
+          hide(result);
+          show(lobby);
+          lobbyMsg.textContent = everOpen
+            ? 'Connection lost. Refresh the page to reconnect.'
+            : 'Could not connect to the server.';
+        });
+      }
+
+      function doJoin() {
+        if (!ws) {
+          lobbyMsg.textContent = 'Not connected. Refresh the page.';
+          return;
+        }
+        const code = roomInput.value.trim().toUpperCase();
+        if (!/^[A-Z]{4}$/.test(code)) {
+          lobbyMsg.textContent = 'Enter a 4-letter room code.';
+          return;
+        }
+        roomInput.blur();
+        joined = true;
+        joinBtn.disabled = true;
+        lobbyMsg.textContent = 'Joining\u2026';
+        send({ type: 'join', room: code });
+      }
+
+      // -------------------------------------------------------------------
+      // Client-side effects: particles, rewind glitch, shake, WebAudio
+      // (purely visual/audio; the network protocol is untouched)
+      // -------------------------------------------------------------------
+      function spawnBurst(cx, cy, color, count, speed) {
+        const room = Math.max(0, MAX_PARTICLES - particles.length);
+        const n = Math.min(count, room);
+        for (let i = 0; i < n; i += 1) {
+          const angle = Math.random() * Math.PI * 2;
+          const v = speed * (0.25 + Math.random() * 0.95);
+          const life = 0.35 + Math.random() * 0.45;
+          particles.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(angle) * v,
+            vy: Math.sin(angle) * v,
+            life,
+            maxLife: life,
+            size: 0.1 + Math.random() * 0.22,
+            color,
+          });
+        }
+      }
+
+      function updateParticles(dt) {
+        if (particles.length === 0) return;
+        const drag = Math.pow(0.08, dt); // velocity keeps ~8% after one second
+        for (let i = particles.length - 1; i >= 0; i -= 1) {
+          const p = particles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= drag;
+          p.vy *= drag;
+        }
+      }
+
+      // Compare the previous state with the new one to spot deaths, pickups
+      // and rewinds. Returns true if somebody died in this state.
+      function detectEffects(prev, s) {
+        if (!prev) return false;
+
+        // Fresh round: clear leftover effects from the previous round.
+        if (s.phase === 'countdown' && prev.phase !== 'countdown') {
+          particles.length = 0;
+          glitches.length = 0;
+          emotes.length = 0;
+          shake = 0;
+        }
+
+        if (prev.phase !== 'playing') return false;
+        if (!s.players || s.players.length !== 2) return false;
+        if (!prev.players || prev.players.length !== 2) return false;
+
+        const now = performance.now();
+
+        // Pickups that vanished since the last state were collected.
+        for (const old of prev.pickups || []) {
+          const gone = !s.pickups.some((pk) => pk.x === old.x && pk.y === old.y && pk.type === old.type);
+          if (gone) {
+            const color = PICKUP_COLORS[old.type] || '#ffffff';
+            spawnBurst(old.x + 0.5, old.y + 0.5, color, 22, 9);
+            spawnBurst(old.x + 0.5, old.y + 0.5, '#ffffff', 8, 5);
+            sfx('pickup');
+          }
+        }
+
+        let anyDeath = false;
+        for (let i = 0; i < 2; i += 1) {
+          const a = prev.players[i];
+          const b = s.players[i];
+          if (!a || !b) continue;
+
+          // Death: burst at the spot where the head went down.
+          if (a.alive && !b.alive) {
+            spawnBurst(b.x + 0.5, b.y + 0.5, COLORS[i], 48, 14);
+            spawnBurst(b.x + 0.5, b.y + 0.5, '#ffffff', 16, 8);
+            anyDeath = true;
+          }
+
+          // Rewind: the one-use flag flips true -> false and cells are removed.
+          if (a.rewind && !b.rewind && b.alive) {
+            const kept = new Set(b.trail.map((c) => c[0] + ',' + c[1]));
+            const removed = a.trail.filter((c) => !kept.has(c[0] + ',' + c[1]));
+            if (removed.length > 0) {
+              glitches.push({ cells: removed, color: COLORS[i], start: now, duration: 450 });
+              spawnBurst(b.x + 0.5, b.y + 0.5, COLORS[i], 20, 7);
+              sfx('rewind');
+            }
+          }
+        }
+
+        if (anyDeath) {
+          shake = 11;
+          sfx('death');
+        }
+        return anyDeath;
+      }
+
+      function unlockAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          try {
+            audioCtx = new AC();
+          } catch {
+            audioCtx = null;
+            return;
+          }
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      }
+
+      function tone(freq, start, dur, type, gain, endFreq) {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        const t0 = audioCtx.currentTime + start;
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t0);
+        if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + dur);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(gain, t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.03);
+      }
+
+      function getNoiseBuffer() {
+        if (!noiseBuffer) {
+          const len = Math.floor(audioCtx.sampleRate * 0.4);
+          noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+          const data = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < len; i += 1) data[i] = Math.random() * 2 - 1;
+        }
+        return noiseBuffer;
+      }
+
+      // Tiny synthesized sound effects; no external audio files.
+      function sfx(name) {
+        if (!soundOn || !audioCtx) return;
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const t = audioCtx.currentTime;
+
+        if (name === 'turn') {
+          tone(680, 0, 0.05, 'square', 0.03, 520);
+        } else if (name === 'pickup') {
+          tone(660, 0, 0.09, 'triangle', 0.11);
+          tone(880, 0.07, 0.09, 'triangle', 0.11);
+          tone(1320, 0.14, 0.15, 'triangle', 0.09);
+        } else if (name === 'rewind') {
+          // Descending sweep plus a couple of stutters for a tape-glitch feel.
+          tone(1100, 0, 0.3, 'sawtooth', 0.05, 170);
+          tone(170, 0, 0.3, 'square', 0.035, 880);
+          tone(420, 0.06, 0.05, 'square', 0.035, 300);
+          tone(420, 0.16, 0.05, 'square', 0.03, 240);
+        } else if (name === 'death') {
+          tone(220, 0, 0.45, 'sawtooth', 0.13, 45);
+          tone(110, 0, 0.5, 'square', 0.07, 35);
+          const src = audioCtx.createBufferSource();
+          src.buffer = getNoiseBuffer();
+          const g = audioCtx.createGain();
+          g.gain.setValueAtTime(0.11, t);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+          src.connect(g);
+          g.connect(audioCtx.destination);
+          src.start(t);
+          src.stop(t + 0.35);
+        }
+      }
+
+      window.addEventListener('pointerdown', unlockAudio, { passive: true });
+      window.addEventListener('keydown', unlockAudio);
+
+      muteBtn.addEventListener('click', () => {
+        soundOn = !soundOn;
+        muteBtn.textContent = soundOn ? 'SOUND: ON' : 'SOUND: OFF';
+        muteBtn.classList.toggle('muted', !soundOn);
+        unlockAudio();
+        if (soundOn) sfx('turn'); // audible confirmation when unmuting
+        muteBtn.blur();
+      });
+
+      // -------------------------------------------------------------------
+      // Server state -> UI
+      // -------------------------------------------------------------------
+      function show(el) { el.classList.remove('hidden'); }
+      function hide(el) { el.classList.add('hidden'); }
+
+      function applyState(s) {
+        const prev = last;
+        const prevPhase = prev ? prev.phase : null;
+        last = s;
+        myIndex = s.you;
+        const died = detectEffects(prev, s);
+        updateHud(s);
+
+        // Leaving the result phases always cancels a pending result overlay.
+        if (s.phase !== 'round_over' && s.phase !== 'match_over') {
+          if (resultTimer) {
+            clearTimeout(resultTimer);
+            resultTimer = null;
+          }
+          resultVisible = false;
+          hide(result);
+        }
+
+        if (s.phase === 'waiting') {
+          hide(lobby);
+          show(waiting);
+          $('waitRoom').textContent = s.room || '----';
+          $('waitMsg').textContent = s.notice || 'Share this code with your friend.';
+        } else if (s.phase === 'countdown' || s.phase === 'playing') {
+          hide(lobby);
+          hide(waiting);
+          // A fresh round: make sure the ready button is back for next time.
+          if (prevPhase !== 'countdown' && prevPhase !== 'playing') {
+            readyBtn.classList.remove('hidden');
+            readyMsg.classList.add('hidden');
+          }
+        } else if (s.phase === 'round_over' || s.phase === 'match_over') {
+          hide(lobby);
+          hide(waiting);
+          if (prevPhase !== 'round_over' && prevPhase !== 'match_over') {
+            // Hold the overlay briefly so the death burst and shake are seen.
+            clearTimeout(resultTimer);
+            resultVisible = false;
+            resultTimer = setTimeout(() => {
+              resultTimer = null;
+              resultVisible = true;
+              show(result);
+              if (last) renderResult(last);
+            }, died ? 600 : 300);
+          } else if (resultVisible) {
+            renderResult(s);
+          }
+        }
+      }
+
+      function updateHud(s) {
+        $('score1').textContent = s.scores[0];
+        $('score2').textContent = s.scores[1];
+        $('roomCode').textContent = s.room || '----';
+        $('you1').style.visibility = s.you === 0 ? 'visible' : 'hidden';
+        $('you2').style.visibility = s.you === 1 ? 'visible' : 'hidden';
+
+        const p0 = s.players[0] || null;
+        const p1 = s.players[1] || null;
+        setRewind($('rw1'), p0);
+        setRewind($('rw2'), p1);
+        $('pu1').textContent = powerupText(p0);
+        $('pu2').textContent = powerupText(p1);
+      }
+
+      function setRewind(el, p) {
+        if (!p) {
+          el.textContent = '\u27F2 \u2014';
+          el.className = 'rw';
+          return;
+        }
+        el.textContent = p.rewind ? '\u27F2 READY' : '\u27F2 USED';
+        el.className = 'rw ' + (p.rewind ? 'available' : 'used');
+      }
+
+      function powerupText(p) {
+        if (!p) return '';
+        const out = [];
+        if (p.speedMs > 0) out.push('\u26A1 ' + (p.speedMs / 1000).toFixed(1) + 's');
+        if (p.phaseMs > 0) out.push('\u25CC ' + (p.phaseMs / 1000).toFixed(1) + 's');
+        return out.join('   ');
+      }
+
+      function renderResult(s) {
+        const match = s.phase === 'match_over';
+        let title;
+        if (s.winner === 'draw') title = 'DRAW';
+        else if (s.winner === myIndex) title = match ? 'YOU WIN THE MATCH' : 'YOU WIN THE ROUND';
+        else title = match ? 'YOU LOSE THE MATCH' : 'YOU LOSE THE ROUND';
+
+        const t = $('resultTitle');
+        t.textContent = title;
+        t.className = s.winner === myIndex ? 'win' : (s.winner === 'draw' ? 'draw' : 'lose');
+
+        let sub = s.notice || '';
+        if (!sub && match) sub = 'First to 3 rounds wins.';
+        $('resultSub').textContent = sub;
+
+        $('resultScore').innerHTML =
+          '<span class="p1">P1 ' + s.scores[0] + '</span>' +
+          '<span class="dash">&ndash;</span>' +
+          '<span class="p2">' + s.scores[1] + ' P2</span>';
+
+        readyBtn.textContent = match ? 'REMATCH' : 'READY';
+        if (s.ready[myIndex]) {
+          readyBtn.classList.add('hidden');
+          readyMsg.classList.remove('hidden');
+        } else {
+          readyBtn.classList.remove('hidden');
+          readyMsg.classList.add('hidden');
+        }
+      }
+
+      // -------------------------------------------------------------------
+      // Input
+      // -------------------------------------------------------------------
+      function sendTurn(dir) {
+        if (last && last.phase === 'playing') {
+          send({ type: 'turn', dir });
+          sfx('turn');
+        }
+      }
+
+      function sendRewind() {
+        if (last && last.phase === 'playing') send({ type: 'rewind' });
+      }
+
+      function sendEmote(id) {
+        if (!last || !last.players || last.players.length !== 2) return;
+        if (!Number.isInteger(id) || id < 0 || id >= EMOJIS.length) return;
+        send({ type: 'emote', id });
+      }
+
+      window.addEventListener('keydown', (e) => {
+        const tag = e.target && e.target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+        const k = e.key;
+        const low = k.toLowerCase();
+        let dir = null;
+
+        if (low === 'w' || k === 'ArrowUp') dir = 'up';
+        else if (low === 's' || k === 'ArrowDown') dir = 'down';
+        else if (low === 'a' || k === 'ArrowLeft') dir = 'left';
+        else if (low === 'd' || k === 'ArrowRight') dir = 'right';
+
+        if (dir) {
+          e.preventDefault();
+          if (!e.repeat) sendTurn(dir);
+          return;
+        }
+        if (low === 'q' || k === ' ') {
+          e.preventDefault();
+          if (!e.repeat) sendRewind();
+          return;
+        }
+        if (k >= '1' && k <= '4') {
+          e.preventDefault();
+          if (!e.repeat) sendEmote(Number(k) - 1);
+        }
+      });
+
+      // Touch: swipe on the canvas to turn, tap the button to rewind.
+      let touchStart = null;
+
+      function swipeDir(dx, dy) {
+        return Math.abs(dx) > Math.abs(dy)
+          ? (dx > 0 ? 'right' : 'left')
+          : (dy > 0 ? 'down' : 'up');
+      }
+
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) {
+          touchStart = null;
+          return;
+        }
+        const t = e.changedTouches[0];
+        touchStart = { x: t.clientX, y: t.clientY, id: t.identifier };
+      }, { passive: true });
+
+      // Fire as soon as the finger crosses the threshold so turns feel
+      // instant; resetting the origin allows chaining turns while dragging.
+      canvas.addEventListener('touchmove', (e) => {
+        if (e.touches.length > 1) {
+          e.preventDefault();
+          touchStart = null;
+          return;
+        }
+        if (!touchStart) return;
+        const t = e.changedTouches[0];
+        if (t.identifier !== touchStart.id) return;
+        const dx = t.clientX - touchStart.x;
+        const dy = t.clientY - touchStart.y;
+        if (Math.hypot(dx, dy) < SWIPE_PX) return;
+        e.preventDefault();
+        sendTurn(swipeDir(dx, dy));
+        touchStart = { x: t.clientX, y: t.clientY, id: t.identifier };
+      }, { passive: false });
+
+      canvas.addEventListener('touchend', (e) => {
+        if (!touchStart) return;
+        let t = null;
+        for (const ct of e.changedTouches) {
+          if (ct.identifier === touchStart.id) t = ct;
+        }
+        if (!t) return;
+        const dx = t.clientX - touchStart.x;
+        const dy = t.clientY - touchStart.y;
+        touchStart = null;
+        if (Math.hypot(dx, dy) < SWIPE_PX) return;
+        sendTurn(swipeDir(dx, dy));
+      }, { passive: true });
+
+      canvas.addEventListener('touchcancel', () => { touchStart = null; });
+      document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+      rewindBtn.addEventListener('click', () => {
+        sendRewind();
+        rewindBtn.blur();
+      });
+
+      document.querySelectorAll('.emote-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendEmote(Number(btn.dataset.emote));
+          btn.blur();
+        });
+      });
+
+      if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+        document.body.classList.add('touch');
+      }
+      window.addEventListener('touchstart', () => {
+        document.body.classList.add('touch');
+      }, { passive: true, once: true });
+
+      joinBtn.addEventListener('click', doJoin);
+      roomInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') doJoin();
+      });
+      roomInput.addEventListener('input', () => {
+        roomInput.value = roomInput.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+      });
+
+      readyBtn.addEventListener('click', () => {
+        send({ type: 'ready' });
+        readyBtn.classList.add('hidden');
+        readyMsg.classList.remove('hidden');
+      });
+
+      // -------------------------------------------------------------------
+      // Canvas sizing (fixed 3:2 aspect, scales with the window)
+      // -------------------------------------------------------------------
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const aspect = GRID_W / GRID_H;
+        const availW = Math.max(240, window.innerWidth - 24);
+        const availH = Math.max(160, window.innerHeight - 120);
+        let cw = availW;
+        let ch = cw / aspect;
+        if (ch > availH) {
+          ch = availH;
+          cw = ch * aspect;
+        }
+        cw = Math.floor(cw);
+        ch = Math.floor(ch);
+        canvas.style.width = cw + 'px';
+        canvas.style.height = ch + 'px';
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        view = { w: cw, h: ch };
+      }
+
+      window.addEventListener('resize', resize);
+
+      // -------------------------------------------------------------------
+      // Rendering
+      // -------------------------------------------------------------------
+      function drawGrid(cell, ox, oy) {
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(90, 160, 210, 0.07)';
+        ctx.beginPath();
+        for (let x = 0; x <= GRID_W; x += 1) {
+          const px = ox + x * cell;
+          ctx.moveTo(px, oy);
+          ctx.lineTo(px, oy + GRID_H * cell);
+        }
+        for (let y = 0; y <= GRID_H; y += 1) {
+          const py = oy + y * cell;
+          ctx.moveTo(ox, py);
+          ctx.lineTo(ox + GRID_W * cell, py);
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(90, 160, 210, 0.14)';
+        ctx.beginPath();
+        for (let x = 0; x <= GRID_W; x += 5) {
+          const px = ox + x * cell;
+          ctx.moveTo(px, oy);
+          ctx.lineTo(px, oy + GRID_H * cell);
+        }
+        for (let y = 0; y <= GRID_H; y += 5) {
+          const py = oy + y * cell;
+          ctx.moveTo(ox, py);
+          ctx.lineTo(ox + GRID_W * cell, py);
+        }
+        ctx.stroke();
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0, 229, 255, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.shadowColor = 'rgba(0, 229, 255, 0.55)';
+        ctx.shadowBlur = 16;
+        ctx.strokeRect(ox, oy, GRID_W * cell, GRID_H * cell);
+        ctx.restore();
+      }
+
+      function drawTrails(s, cell, ox, oy) {
+        for (let i = 0; i < 2; i += 1) {
+          const p = s.players[i];
+          if (!p || p.trail.length < 2) continue;
+          const color = COLORS[i];
+          ctx.save();
+          ctx.globalAlpha = p.alive ? 1 : 0.45;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = Math.max(2, cell * 0.62);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.shadowColor = color;
+          ctx.shadowBlur = Math.max(6, cell * 0.9);
+          ctx.beginPath();
+          let prev = null;
+          for (const c of p.trail) {
+            const px = ox + (c[0] + 0.5) * cell;
+            const py = oy + (c[1] + 0.5) * cell;
+            if (prev && Math.abs(prev[0] - c[0]) + Math.abs(prev[1] - c[1]) === 1) {
+              ctx.lineTo(px, py);
+            } else {
+              ctx.moveTo(px, py); // rewind / bomb gaps
+            }
+            prev = c;
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function drawHeads(s, cell, ox, oy, now) {
+        for (let i = 0; i < 2; i += 1) {
+          const p = s.players[i];
+          if (!p || !p.alive) continue;
+          const px = ox + (p.x + 0.5) * cell;
+          const py = oy + (p.y + 0.5) * cell;
+          const r = cell * 0.5;
+          const pulse = 1 + 0.12 * Math.sin(now / 140 + i * 2);
+
+          ctx.save();
+          ctx.shadowColor = COLORS[i];
+          ctx.shadowBlur = cell * 1.6;
+          ctx.fillStyle = COLORS[i];
+          ctx.globalAlpha = 0.85;
+          ctx.beginPath();
+          ctx.arc(px, py, r * 0.8 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(px, py, r * 0.36, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          if (p.phaseMs > 0) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(57, 255, 136, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.arc(px, py, r * 1.25, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+
+      // Rewind glitch: the erased trail cells flash and jitter for a moment.
+      function drawGlitches(cell, ox, oy, now) {
+        if (glitches.length === 0) return;
+        const frameNo = Math.floor(now / 45);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        for (let g = glitches.length - 1; g >= 0; g -= 1) {
+          const gl = glitches[g];
+          const t = (now - gl.start) / gl.duration;
+          if (t >= 1) {
+            glitches.splice(g, 1);
+            continue;
+          }
+          const fade = 1 - t;
+          const visible = [];
+
+          // Glowing under-pass: one shadowed fill for all visible cells.
+          ctx.shadowColor = gl.color;
+          ctx.shadowBlur = Math.max(6, cell * 0.9);
+          ctx.fillStyle = gl.color;
+          ctx.globalAlpha = 0.45 * fade;
+          ctx.beginPath();
+          for (let i = 0; i < gl.cells.length; i += 1) {
+            const c = gl.cells[i];
+            // Deterministic per-cell, per-frame flicker.
+            const h = Math.abs(Math.sin(i * 12.9898 + frameNo * 78.233) * 43758.5453) % 1;
+            if (h > 0.35 + 0.65 * fade) continue; // fewer cells survive as it fades
+            visible.push([c, h]);
+            ctx.rect(ox + c[0] * cell, oy + c[1] * cell, cell, cell);
+          }
+          if (visible.length === 0) continue;
+          ctx.fill();
+
+          // Sharp, horizontally jittered scan-slices for the digital glitch.
+          ctx.shadowBlur = 0;
+          ctx.shadowColor = 'transparent';
+          for (let k = 0; k < visible.length; k += 1) {
+            const c = visible[k][0];
+            const h = visible[k][1];
+            const jitter = (h - 0.5) * cell * 1.2 * fade;
+            ctx.globalAlpha = (0.35 + 0.5 * h) * fade;
+            ctx.fillStyle = h > 0.55 ? '#ffffff' : gl.color;
+            ctx.fillRect(
+              ox + c[0] * cell + jitter,
+              oy + c[1] * cell + cell * (0.15 + 0.55 * h),
+              cell * 0.9,
+              Math.max(1, cell * 0.14)
+            );
+          }
+        }
+        ctx.restore();
+      }
+
+      // Particles live in grid units so they scale with the canvas.
+      function drawParticles(cell, ox, oy) {
+        if (particles.length === 0) return;
+        const buckets = new Map();
+        for (const p of particles) {
+          const ratio = Math.max(0, p.life / p.maxLife);
+          const size = Math.max(1.5, p.size * cell * (0.35 + 0.65 * ratio));
+          const px = ox + p.x * cell - size / 2;
+          const py = oy + p.y * cell - size / 2;
+          let rects = buckets.get(p.color);
+          if (!rects) {
+            rects = [];
+            buckets.set(p.color, rects);
+          }
+          rects.push([px, py, size]);
+        }
+
+        // One shadowed fill per colour keeps this cheap even with many particles.
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.shadowBlur = Math.max(6, cell * 0.8);
+        for (const [color, rects] of buckets) {
+          ctx.fillStyle = color;
+          ctx.shadowColor = color;
+          ctx.beginPath();
+          for (const r of rects) ctx.rect(r[0], r[1], r[2], r[2]);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Emotes float up from the sender's head, pop in quickly, then fade.
+      function drawEmotes(cell, ox, oy, now) {
+        if (emotes.length === 0) return;
+        const base = Math.max(24, cell * 1.6);
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let i = emotes.length - 1; i >= 0; i -= 1) {
+          const em = emotes[i];
+          const t = Math.max(0, (now - em.start) / em.duration);
+          if (t >= 1) {
+            emotes.splice(i, 1);
+            continue;
+          }
+          const p = last && last.players ? last.players[em.player] : null;
+          if (!p) continue;
+          const pop = t < 0.12 ? 0.55 + 0.45 * (t / 0.12) : 1;
+          const x = ox + (p.x + 0.5) * cell;
+          const y = Math.max(oy + base * 0.6, oy + (p.y + 0.5) * cell - cell * (1.4 + t * 1.4));
+          ctx.globalAlpha = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
+          ctx.font = Math.round(base * pop) +
+            "px 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
+          ctx.fillText(EMOJIS[em.id], x, y);
+        }
+        ctx.restore();
+      }
+
+      function drawPickups(s, cell, ox, oy, now) {
+        const t = now / 1000;
+        for (const pk of s.pickups) {
+          const px = ox + (pk.x + 0.5) * cell;
+          const py = oy + (pk.y + 0.5) * cell;
+          const pulse = Math.sin(t * 4 + pk.x + pk.y);
+          const r = cell * (0.46 + 0.06 * pulse); // nearly fills the cell
+          const glow = PICKUP_COLORS[pk.type] || '#ffffff';
+
+          ctx.save();
+
+          // Dark backing disc + pulsing halo so pickups read clearly over trails.
+          ctx.fillStyle = 'rgba(4, 5, 11, 0.55)';
+          ctx.beginPath();
+          ctx.arc(px, py, cell * 0.56, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = glow;
+          ctx.shadowColor = glow;
+          ctx.shadowBlur = cell * 1.4;
+          ctx.lineWidth = Math.max(1.5, cell * 0.08);
+          ctx.globalAlpha = 0.45 + 0.25 * pulse;
+          ctx.beginPath();
+          ctx.arc(px, py, cell * (0.68 + 0.06 * pulse), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+
+          if (pk.type === 'speed') {
+            // Yellow lightning bolt.
+            ctx.fillStyle = '#ffd23f';
+            ctx.beginPath();
+            ctx.moveTo(px + r * 0.05, py - r);
+            ctx.lineTo(px + r * 0.72, py - r * 0.12);
+            ctx.lineTo(px + r * 0.16, py - r * 0.02);
+            ctx.lineTo(px + r * 0.32, py + r);
+            ctx.lineTo(px - r * 0.72, py + r * 0.12);
+            ctx.lineTo(px - r * 0.14, py);
+            ctx.closePath();
+            ctx.fill();
+          } else if (pk.type === 'phase') {
+            // Green phase ring with a core dot.
+            ctx.strokeStyle = '#39ff88';
+            ctx.lineWidth = Math.max(2.5, cell * 0.16);
+            ctx.beginPath();
+            ctx.arc(px, py, r * 0.92, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(px, py, r * 0.44, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = '#39ff88';
+            ctx.beginPath();
+            ctx.arc(px, py, r * 0.16, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // Orange trail bomb with a white cross.
+            ctx.fillStyle = '#ff6a3d';
+            ctx.beginPath();
+            ctx.arc(px, py, r * 0.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffe3d1';
+            ctx.lineWidth = Math.max(2, cell * 0.12);
+            ctx.beginPath();
+            ctx.moveTo(px - r * 1.15, py);
+            ctx.lineTo(px + r * 1.15, py);
+            ctx.moveTo(px, py - r * 1.15);
+            ctx.lineTo(px, py + r * 1.15);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawCountdown(s, cell, ox, oy) {
+        const n = s.countdown || 3;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '800 ' + Math.round(cell * 8) + "px 'Segoe UI', system-ui, sans-serif";
+        ctx.shadowColor = '#00e5ff';
+        ctx.shadowBlur = 28;
+        ctx.fillStyle = 'rgba(225, 250, 255, 0.95)';
+        ctx.fillText(String(n), ox + (GRID_W * cell) / 2, oy + (GRID_H * cell) / 2);
+        ctx.restore();
+      }
+
+      function frame(now) {
+        requestAnimationFrame(frame);
+        const { w, h } = view;
+        if (!w || !h) return;
+
+        // Delta time (clamped so a background tab does not jump the effects).
+        const dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1000) : 0.016;
+        lastFrame = now;
+
+        updateParticles(dt);
+        if (shake > 0) {
+          shake *= Math.exp(-dt * 13); // ~0.35s of rattle
+          if (shake < 0.2) shake = 0;
+        }
+
+        const cell = Math.min(w / GRID_W, h / GRID_H);
+        const ox = (w - cell * GRID_W) / 2;
+        const oy = (h - cell * GRID_H) / 2;
+
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#04050b';
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.save();
+        if (shake > 0) {
+          ctx.translate(
+            (Math.random() * 2 - 1) * shake,
+            (Math.random() * 2 - 1) * shake
+          );
+        }
+
+        drawGrid(cell, ox, oy);
+
+        const s = last;
+        if (s && s.players && s.players.length === 2) {
+          drawTrails(s, cell, ox, oy);
+          drawGlitches(cell, ox, oy, now);
+          drawPickups(s, cell, ox, oy, now);
+          drawHeads(s, cell, ox, oy, now);
+          drawParticles(cell, ox, oy);
+          drawEmotes(cell, ox, oy, now);
+        }
+        if (s && s.phase === 'countdown') drawCountdown(s, cell, ox, oy);
+
+        ctx.restore();
+      }
+
+      // -------------------------------------------------------------------
+      // Boot
+      // -------------------------------------------------------------------
+      resize();
+      requestAnimationFrame(frame);
+      connect();
+      roomInput.focus();
+    })();
+  </script>
+</body>
+</html>
